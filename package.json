@@ -1,0 +1,7 @@
+{
+  "name": "candid",
+  "private": true,
+  "type": "module",
+  "description": "Candid production studio scripts",
+  "dependencies": { "puppeteer-core": "^24.0.0" }
+}

@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+"""candid-run: run one agent (builder or judge) through its CLI and append the run to the job ledger.
+
+  candid-run --job DIR --stage build --role builder --variant a \
+             --cli codex --model gpt-6.3-astra --effort high \
+             --prompt variants/a/PROMPT.md --cwd variants/a [--add-dir refs] \
+             [--image x.jpg ...] [--schema s.json] [--out answer.txt] [--timeout 5400]
+
+Paths are relative to --job. The CLI's raw output goes to <cwd>/log/<stage>-<n>.log.
+The ledger line follows docs/job-folder.md. usd stays 0: every CLI here runs inside a subscription plan.
+notional_usd is what the run would cost at API prices, when the CLI reports it (claude does), for pricing.
+"""
+import argparse, datetime as dt, json, os, re, subprocess, sys, time
+
+FAMILY = {"codex": "openai", "claude": "anthropic", "agy": None}
+
+
+def now():
+    return dt.datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def family(cli, model):
+    if FAMILY.get(cli):
+        return FAMILY[cli]
+    m = model.lower()
+    return "anthropic" if "claude" in m else "openai" if "gpt" in m else "google"
+
+
+def command(a, prompt, add_dirs, out):
+    if a.cli == "codex":
+        cmd = ["codex", "exec", "--skip-git-repo-check", "-C", a.cwd, "-s", a.sandbox, "-m", a.model,
+               "-c", f"model_reasoning_effort={a.effort}", "-o", out]
+        for d in add_dirs:
+            cmd += ["--add-dir", d]
+        for i in a.image:
+            cmd += ["-i", i]
+        if a.schema:
+            cmd += ["--output-schema", a.schema]
+        return cmd + ["--", prompt]
+    if a.cli == "claude":
+        cmd = ["claude", "-p", prompt, "--model", a.model, "--effort", a.effort,
+               "--permission-mode", "bypassPermissions", "--output-format", "json"]
+        for d in add_dirs:
+            cmd += ["--add-dir", d]
+        if a.schema:
+            cmd += ["--json-schema", open(a.schema).read()]
+        return cmd
+    if a.cli == "agy":
+        cmd = ["agy", "-p", prompt, "--model", a.model, "--dangerously-skip-permissions",
+               "--print-timeout", f"{a.timeout}s", "--output-format", "json"]
+        for d in add_dirs:
+            cmd += ["--add-dir", d]
+        if a.schema:
+            cmd += ["--json-schema", a.schema]
+        return cmd
+    sys.exit(f"unknown cli {a.cli}")
+
+
+def tokens_and_answer(cli, raw):
+    """Best effort: token count and final answer text from the CLI's output."""
+    if cli == "codex":
+        m = re.findall(r"tokens used\s*\n\s*([\d,]+)", raw)
+        return (int(m[-1].replace(",", "")) if m else None), None, None
+    try:
+        j = json.loads(raw[raw.index("{"):])
+    except Exception:
+        return None, None, None
+    u = j.get("usage") or {}
+    # tokens = new input + output (+ cache writes); cache reads are counted apart because they are cheap and huge
+    t = u.get("total_tokens") or sum(v for k, v in u.items() if isinstance(v, int) and "token" in k and "cache_read" not in k) or None
+    ans = j.get("structured_output") or j.get("result") or j.get("response") or j.get("text")
+    return t, ans, j.get("total_cost_usd")
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--job", required=True)
+    p.add_argument("--stage", required=True)
+    p.add_argument("--role", required=True)
+    p.add_argument("--variant", default="")
+    p.add_argument("--cli", required=True, choices=["codex", "claude", "agy"])
+    p.add_argument("--model", required=True)
+    p.add_argument("--effort", default="high")
+    p.add_argument("--prompt", required=True, help="file with the prompt")
+    p.add_argument("--cwd", required=True)
+    p.add_argument("--add-dir", action="append", default=[])
+    p.add_argument("--image", action="append", default=[])
+    p.add_argument("--schema")
+    p.add_argument("--out", help="where to write the final answer")
+    p.add_argument("--sandbox", default="workspace-write")
+    p.add_argument("--timeout", type=int, default=5400)
+    a = p.parse_args()
+
+    job = os.path.abspath(a.job)
+    j = lambda x: x if os.path.isabs(x) else os.path.join(job, x)
+    a.cwd, a.prompt = j(a.cwd), j(a.prompt)
+    a.image = [j(i) for i in a.image]
+    a.schema = j(a.schema) if a.schema else None
+    add_dirs = [j(d) for d in a.add_dir]
+    os.makedirs(os.path.join(a.cwd, "log"), exist_ok=True)
+    n = len([f for f in os.listdir(os.path.join(a.cwd, "log")) if f.startswith(a.stage)])
+    log = os.path.join(a.cwd, "log", f"{a.stage}-{n + 1}.log")
+    out = j(a.out) if a.out else os.path.join(a.cwd, "log", f"{a.stage}-{n + 1}.answer.txt")
+
+    prompt = open(a.prompt).read()
+    cmd = command(a, prompt, add_dirs, out)
+    start, t0 = now(), time.time()
+    with open(log, "w") as f:
+        try:
+            r = subprocess.run(cmd, cwd=a.cwd, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT,
+                               timeout=a.timeout + 120)
+            code = r.returncode
+        except subprocess.TimeoutExpired:
+            code = 124
+    raw = open(log, errors="ignore").read()
+    tokens, ans, notional = tokens_and_answer(a.cli, raw)
+    if ans is not None and a.cli != "codex":
+        with open(out, "w") as f:
+            f.write(ans if isinstance(ans, str) else json.dumps(ans, indent=1))
+    line = {"at": now(), "stage": a.stage, "role": a.role, "variant": a.variant, "cli": a.cli,
+            "model": a.model, "family": family(a.cli, a.model), "effort": a.effort, "start": start,
+            "end": now(), "minutes": round((time.time() - t0) / 60, 1), "exit": code, "tokens": tokens,
+            "usd": 0, "notional_usd": notional, "log": os.path.relpath(log, job)}
+    with open(os.path.join(job, "ledger.jsonl"), "a") as f:
+        f.write(json.dumps(line) + "\n")
+    print(json.dumps(line))
+    sys.exit(code)
+
+
+if __name__ == "__main__":
+    main()
