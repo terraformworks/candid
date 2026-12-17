@@ -1,0 +1,15 @@
+# Jobs never enter this public repo (see SPEC.md). They live in $CANDID_HOME (default ~/.candid).
+jobs/
+.candid/
+# Private studies of references are never committed.
+clones/
+calibration/
+# Media and dependencies
+*.webm
+*.mp4
+*.mov
+node_modules/
+.DS_Store
+.env
+.env.*
+!.env.example
