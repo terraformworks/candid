@@ -1,0 +1,3 @@
+# Gitleaks config for Candid. Default rules; add reviewed false positives below with a date and reason.
+[extend]
+useDefault = true

@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/terraformworks/candid/schema/job.schema.json",
+  "title": "Candid job",
+  "description": "Written at intake (stage 0), updated by the director as the job moves. Draft v0, 18 Dec 2026.",
+  "type": "object",
+  "required": ["id", "created", "client", "package", "deliverable", "feeling", "variants", "judges", "bar", "budget", "status"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9-]+$" },
+    "created": { "type": "string", "format": "date-time" },
+    "client": {
+      "type": "object",
+      "required": ["name"],
+      "properties": { "name": { "type": "string" }, "internal": { "type": "boolean" } }
+    },
+    "package": { "enum": ["landing-page", "marketing-site", "launch-kit"] },
+    "deliverable": {
+      "type": "object",
+      "required": ["kind"],
+      "properties": {
+        "kind": { "enum": ["landing-page", "marketing-site", "brand-kit", "launch-film", "motion"] },
+        "pages": { "type": "integer", "minimum": 1 },
+        "widths": { "type": "array", "items": { "type": "integer" }, "default": [320, 390, 768, 1280, 1440] }
+      }
+    },
+    "feeling": { "type": "string", "description": "What a visitor should feel, in feelings rather than looks." },
+    "must": { "type": "array", "items": { "type": "string" } },
+    "never": { "type": "array", "items": { "type": "string" } },
+    "references": {
+      "type": "object",
+      "properties": {
+        "candidates": { "type": "array", "items": { "type": "string", "format": "uri" } },
+        "shortlist": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "variants": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "label", "builder"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z]$" },
+          "label": { "type": "string", "description": "Neutral label shown to judges, e.g. V2." },
+          "direction": { "type": "string" },
+          "builder": { "$ref": "#/$defs/agent" }
+        }
+      }
+    },
+    "judges": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/agent" } },
+    "bar": {
+      "type": "object",
+      "properties": {
+        "fit": { "type": "number", "default": 8 },
+        "craft_gap": { "type": "number", "default": 1 },
+        "floor": { "type": "number", "default": 7 },
+        "rounds": { "type": "integer", "default": 3 }
+      }
+    },
+    "budget": {
+      "type": "object",
+      "required": ["usd"],
+      "properties": {
+        "agent_hours": { "type": "number" },
+        "usd": { "type": "number", "description": "Spend beyond subscription plans. Non-zero needs Arnav's OK." },
+        "approved_by": { "type": ["string", "null"] }
+      }
+    },
+    "status": { "enum": ["intake", "references", "calibration", "build", "judge", "review", "deliver", "done", "stopped"] }
+  },
+  "$defs": {
+    "agent": {
+      "type": "object",
+      "required": ["cli", "model", "family"],
+      "properties": {
+        "cli": { "enum": ["codex", "claude", "agy", "conductor"] },
+        "model": { "type": "string" },
+        "family": { "enum": ["openai", "anthropic", "google"] },
+        "effort": { "type": "string" }
+      }
+    }
+  }
+}
