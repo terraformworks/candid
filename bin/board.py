@@ -58,8 +58,16 @@ def idea(v):
     p = os.path.join(job, "variants", v, "BUILD.md")
     if not os.path.exists(p):
         return ""
-    paras = [x.strip() for x in re.split(r"\n\s*\n", open(p).read()) if x.strip() and not x.strip().startswith("#")]
-    return re.sub(r"[*_`]", "", paras[0])[:700] if paras else ""
+    body = re.sub(r"(?m)^#.*$", "", open(p).read())  # headings can sit right on top of a paragraph
+    paras = [x.strip() for x in re.split(r"\n\s*\n", body) if x.strip()]
+    if not paras:
+        return ""
+    text = re.sub(r"[*_`]", "", paras[0])
+    if len(text) <= 700:
+        return text
+    cut = text[:700]
+    end = cut.rfind(". ")
+    return cut[: end + 1] if end > 300 else cut.rsplit(" ", 1)[0] + "…"
 
 
 cards, picks = [], {}
@@ -76,7 +84,7 @@ for v in sorted(J["variants"], key=lambda x: x["label"]):
     history = " → ".join(f"r{r[0]} {mean(r[2]):.1f}{'' if r[3].get('pass') else ' (gate failed)'}" for r in rs)
     gates = " ".join(f'<span class="g {"ok" if g.get("pass") else "no"}">{e(k)}</span>' for k, g in checks.get("gates", {}).items())
     fps = checks.get("gates", {}).get("fps", {})
-    fps_note = f"{fps.get('min', '?')}–{fps.get('median', '?')} fps" + ("" if fps.get("reliable", True) else f" (machine busy, load {fps.get('load1')} on {fps.get('cpus')} cores: re-measure)")
+    fps_note = f"{fps.get('min', '?')}–{fps.get('median', '?')} fps" + ("" if not fps.get("retry") else f" (machine busy, load {fps.get('load1')} on {fps.get('cpus')} cores: re-measure)")
     blocks = []
     for m, s in judges.items():
         sc = s["scores"]
@@ -99,18 +107,18 @@ for v in sorted(J["variants"], key=lambda x: x["label"]):
 page = f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="conductor-embed-aspect" content="4:3"><title>Candid · {e(J['id'])}</title>
 <style>
-body{{margin:0}} main{{max-width:1500px;margin:0 auto;padding:20px 24px 60px}}
-h1{{font-size:18px;margin:0 0 4px}} .sub{{color:var(--muted-foreground);margin:0 0 18px;font-size:13px;max-width:110ch}}
-.card{{border:1px solid var(--border);border-radius:var(--radius);padding:16px 18px;margin:0 0 22px;background:var(--card)}}
-.card header{{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}} h2{{margin:0;font-size:22px}} h3{{font-size:12px;color:var(--muted-foreground);font-weight:500;margin:16px 0 6px}}
-.meta{{color:var(--muted-foreground);font-size:13px}} .idea{{font-size:14px;line-height:1.5;max-width:90ch}}
-.g{{display:inline-block;font-size:11px;padding:1px 7px;border-radius:4px;margin:0 4px 4px 0}} .g.ok{{background:color-mix(in oklab,var(--success) 18%,transparent)}} .g.no{{background:color-mix(in oklab,var(--destructive) 22%,transparent)}}
-table{{border-collapse:collapse;font-size:13px;margin:10px 0 4px}} th,td{{padding:3px 10px;border-bottom:1px solid var(--border);text-align:left;font-variant-numeric:tabular-nums}} th{{color:var(--muted-foreground);font-weight:500}}
-.read,.verdict{{font-size:13px;margin:4px 0}} .verdict{{color:var(--muted-foreground)}} details{{font-size:13px;margin:4px 0 8px}} li{{margin:3px 0}}
-img{{display:block;width:100%;border-radius:4px;border:1px solid var(--border)}}
+body{{margin:0;font-family:var(--font-sans,system-ui,-apple-system,sans-serif)}} main{{max-width:1500px;margin:0 auto;padding:20px 24px 60px}}
+h1{{font-size:18px;margin:0 0 4px}} .sub{{color:var(--muted-foreground,#8a877f);margin:0 0 18px;font-size:13px;max-width:110ch}}
+.card{{border:1px solid var(--border,#d9d6cf);border-radius:var(--radius,8px);padding:16px 18px;margin:0 0 22px;background:var(--card,transparent)}}
+.card header{{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}} h2{{margin:0;font-size:22px}} h3{{font-size:12px;color:var(--muted-foreground,#8a877f);font-weight:500;margin:16px 0 6px}}
+.meta{{color:var(--muted-foreground,#8a877f);font-size:13px}} .idea{{font-size:14px;line-height:1.5;max-width:90ch}}
+.g{{display:inline-block;font-size:11px;padding:1px 7px;border-radius:4px;margin:0 4px 4px 0}} .g.ok{{background:color-mix(in oklab,var(--success,#2f9e5b) 18%,transparent)}} .g.no{{background:color-mix(in oklab,var(--destructive,#d0453a) 22%,transparent)}}
+table{{border-collapse:collapse;font-size:13px;margin:10px 0 4px}} th,td{{padding:3px 10px;border-bottom:1px solid var(--border,#d9d6cf);text-align:left;font-variant-numeric:tabular-nums}} th{{color:var(--muted-foreground,#8a877f);font-weight:500}}
+.read,.verdict{{font-size:13px;margin:4px 0}} .verdict{{color:var(--muted-foreground,#8a877f)}} details{{font-size:13px;margin:4px 0 8px}} li{{margin:3px 0}}
+img{{display:block;width:100%;border-radius:4px;border:1px solid var(--border,#d9d6cf)}}
 </style></head><body><main>
 <h1>{e(J['client']['name'])}: {e(J['deliverable']['kind'].replace('-', ' '))}, {len(cards)} variants</h1>
-<p class="sub">Candid job {e(J['id'])}. Each variant was built by a different model and judged only by a model from another family, from filmed frames, next to {len(J['references']['shortlist'])} award-level reference sites scored in the same call. Each shows its best round. Models filter; a person picks.</p>
+<p class="sub">Candid job {e(J['id'])}. Each variant was built by a different model and judged only by a model from another family, from filmed frames, next to {len(J['references']['shortlist'])} award-level reference sites scored in the same call. Each shows its best round. Judges score on different scales, so compare a variant with the references' craft in its own row, not with another variant judged by someone else. Models filter; a person picks.</p>
 {''.join(cards)}
 </main></body></html>"""
 out = os.path.join(outdir, "index.html")

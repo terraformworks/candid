@@ -2,7 +2,7 @@
 
 A production studio run by agents and checked by people. Part of Manners by Terraform Works.
 
-> **Status, 18 Dec 2026: early. Not ready for use outside Terraform Works.** This repo has the spec and the job-folder contract. The scripts arrive as we run our first jobs. No licence has been chosen yet.
+> **Status, 18 Dec 2026: early. Not ready for use outside Terraform Works.** The spec, the job-folder contract and the scripts from our first job are here. No licence has been chosen yet.
 
 ## What it does
 
@@ -15,7 +15,7 @@ You write a brief. Candid returns several original, judged variants of a landing
 5. **Deliver.** The pick passes speed, accessibility and layout checks, then you get a handoff.
 6. **Learn.** Each job's lessons go into the skills, so the next job starts better.
 
-The full design is in [SPEC.md](SPEC.md). The folder every job writes is in [docs/job-folder.md](docs/job-folder.md).
+The full design is in [SPEC.md](SPEC.md). The folder every job writes is in [docs/job-folder.md](docs/job-folder.md). The commands, stage by stage, are in [docs/running-a-job.md](docs/running-a-job.md).
 
 ## Rules for work made with Candid
 

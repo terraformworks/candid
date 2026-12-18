@@ -107,4 +107,4 @@ This repository is public, so prices and margins are not written here until TER-
 
 ## Status
 
-18 Dec 2026: spec and folder contract written. Job 1, the Terraform Labs company site, runs by hand next. There is no app yet. The app (intake, dispatcher, judge service, review room, delivery) is built from what job 1 teaches.
+18 Dec 2026. Job 1 (our own company site) ran end to end. Three builders from two model families (Astra, Opus, Fable) made three original variants, and each was judged by the other family over up to three rounds. Every variant passes every gate. One met the bar. The review board is waiting for a pick. The job used 3.3 agent-hours, $0 of real spend, and $15 at notional API prices for the runs that report a price. The scripts in `bin/` now chain the stages (`new`, `build`, `loop`, `deliver`); see [docs/running-a-job.md](docs/running-a-job.md). `loop.py` and `build.py` chain steps that were each run by hand on job 1; they have not yet run a whole job themselves. The intake form, hosted review room and brand or film work come next.
