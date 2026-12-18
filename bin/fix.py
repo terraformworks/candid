@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""fix.py <job> <round> [--only a,b]: send each variant's judged fixes back to its own builder (same CLI and model).
+"""fix.py <job> <round> [--only a,b] [--note "text for the builder"]: send each variant's judged fixes back to its own builder (same CLI and model).
 
 The builder sees its filmed frames, the gates that failed and every judge's top fixes. It applies the ones it can
 confirm in the frames, refuses the rest with a reason, and logs both in FIXES.md. Runs all builders in parallel.
@@ -9,6 +9,7 @@ import concurrent.futures as cf, json, os, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 job, rnd = os.path.abspath(os.path.expanduser(sys.argv[1])), sys.argv[2]
 only = sys.argv[sys.argv.index("--only") + 1].split(",") if "--only" in sys.argv else None
+note = sys.argv[sys.argv.index("--note") + 1] if "--note" in sys.argv else ""
 J = json.load(open(os.path.join(job, "job.json")))
 rows = {r["variant"]: r for r in json.load(open(os.path.join(job, "judge", f"r{rnd}", "summary.json")))}
 
@@ -48,6 +49,8 @@ def run(v):
     d = os.path.join(job, "judge", f"r{rnd}", v["id"])
     failed = [k for k, ok in r["gates"].items() if not ok] or ["none"]
     prompt = TEMPLATE.format(label=v["label"], vdir=vdir, rnd=rnd, d=d, job=job, failed=", ".join(failed), judged=judged_text(r))
+    if note:
+        prompt += "\n\nNote from the director: " + note
     pf = os.path.join(vdir, f"PROMPT-fix-r{rnd}.md"); open(pf, "w").write(prompt)
     b = v["builder"]
     cmd = [os.path.join(HERE, "candid-run"), "--job", job, "--stage", f"fix-r{rnd}", "--role", "builder", "--variant", v["id"],

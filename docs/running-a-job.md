@@ -13,7 +13,7 @@ bash bin/sheet.sh $J/refs/sheet.jpg 3 480 <three frames per site, in shortlist o
 bin/candid-run --job $J --stage build --role builder --variant a \
   --cli codex --model gpt-6.3-astra --effort high --prompt variants/a/PROMPT.md --cwd variants/a
 
-# 4  Judge: film and check every variant, score it with every family that didn't build it, then sum up.
+# 4  Judge: film (snapshots site/ per round) and check every variant, score it with every family that didn't build it, then sum up.
 bin/judge.py film  $J 1
 bin/judge.py score $J 1
 bin/judge.py sum   $J 1
@@ -21,7 +21,7 @@ bin/judge.py sum   $J 1
 bin/fix.py $J 1
 
 # 5  Review: one page with every variant; open it, or publish it as a Conductor artifact.
-bin/board.py $J 2 $J/review
+bin/board.py $J $J/review          # each variant at its best round
 
 # Cost: agent-hours, tokens, spend (should be 0) and notional API cost, from ledger.jsonl.
 bin/cost.py $J

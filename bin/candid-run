@@ -105,6 +105,11 @@ def main():
     prompt = open(a.prompt).read()
     cmd = command(a, prompt, add_dirs, out)
     start, t0 = now(), time.time()
+    ledger = os.path.join(job, "ledger.jsonl")
+    # a start line first, so a run that is killed still leaves a trace (cost.py counts unmatched starts)
+    with open(ledger, "a") as f:
+        f.write(json.dumps({"event": "start", "at": start, "stage": a.stage, "role": a.role, "variant": a.variant,
+                            "cli": a.cli, "model": a.model, "log": os.path.relpath(log, job)}) + "\n")
     with open(log, "w") as f:
         try:
             r = subprocess.run(cmd, cwd=a.cwd, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT,
@@ -121,7 +126,7 @@ def main():
             "model": a.model, "family": family(a.cli, a.model), "effort": a.effort, "start": start,
             "end": now(), "minutes": round((time.time() - t0) / 60, 1), "exit": code, "tokens": tokens,
             "usd": 0, "notional_usd": notional, "log": os.path.relpath(log, job)}
-    with open(os.path.join(job, "ledger.jsonl"), "a") as f:
+    with open(ledger, "a") as f:
         f.write(json.dumps(line) + "\n")
     print(json.dumps(line))
     sys.exit(code)

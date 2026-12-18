@@ -7,7 +7,7 @@
 
 Judges see neutral labels (job.json variants[].label), never builder names. See docs/job-folder.md.
 """
-import concurrent.futures as cf, json, os, statistics, subprocess, sys
+import concurrent.futures as cf, json, os, shutil, statistics, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUN = os.path.join(HERE, "candid-run")
@@ -73,7 +73,10 @@ def film(job, rnd, only=None):
     def one(v):
         d = os.path.join(job, "judge", f"r{rnd}", v["id"])
         os.makedirs(d, exist_ok=True)
-        url = "file://" + os.path.join(job, "variants", v["id"], "site", "index.html")
+        # snapshot the site as filmed: builders edit in place, and the best round may not be the last
+        shutil.rmtree(os.path.join(d, "site"), ignore_errors=True)
+        shutil.copytree(os.path.join(job, "variants", v["id"], "site"), os.path.join(d, "site"))
+        url = "file://" + os.path.join(d, "site", "index.html")
         out = []
         for dev in ["desktop", "phone"]:
             r = sh(["node", os.path.join(HERE, "film.mjs"), url, os.path.join(d, dev), "--device", dev])

@@ -4,9 +4,13 @@
 //  still       under prefers-reduced-motion, two screenshots 1.5 s apart are identical (top and middle)
 //  weight      bytes on first load, fonts and video counted apart (rest under 3 MB)
 //  errors      uncaught page errors
+//              fps is measured on this machine, so it is only trusted when the 1-minute load is below the core count.
+//              A failure under higher load is marked retry, not fail (job 1, 18 Dec: load 128 on 15 cores gave 4 fps
+//              to a page that measured 61 fps when the machine was quiet).
 //  fonts       every heading's chosen font is a loaded web font, so Windows and Android see the same type
 // Contrast over canvas can't be read from the DOM; judges look at it until a pixel check lands.
 import fs from "node:fs";
+import os from "node:os";
 import { open, args, sleep } from "./lib.mjs";
 
 const o = args(process.argv.slice(2), {});
@@ -57,7 +61,9 @@ res.gates.overflow = { pass: over.every((x) => x.ok), widths: over };
     fps.push(await page.evaluate(() => new Promise((r) => { let n = 0; const t0 = performance.now(); const f = () => { n++; performance.now() - t0 < 1000 ? requestAnimationFrame(f) : r(n); }; requestAnimationFrame(f); })));
   }
   const floor = gl ? 25 : 50;
-  res.gates.fps = { pass: Math.min(...fps) >= floor, floor, webgl: gl, min: Math.min(...fps), median: fps.slice().sort((a, b) => a - b)[4], at: fps };
+  const load1 = +os.loadavg()[0].toFixed(1), cpus = os.cpus().length, reliable = load1 < cpus;
+  const ok = Math.min(...fps) >= floor;
+  res.gates.fps = { pass: ok || !reliable, retry: !ok && !reliable, reliable, load1, cpus, floor, webgl: gl, min: Math.min(...fps), median: fps.slice().sort((a, b) => a - b)[4], at: fps };
   res.gates.weight = { pass: bytes.rest < 3e6, mb: { rest: +(bytes.rest / 1e6).toFixed(2), fonts: +(bytes.fonts / 1e6).toFixed(2), video: +(bytes.video / 1e6).toFixed(2) } };
   res.gates.errors = { pass: errors.length === 0, errors: errors.slice(0, 6) };
   const fonts = await page.evaluate(async () => {
@@ -87,5 +93,6 @@ res.gates.overflow = { pass: over.every((x) => x.ok), widths: over };
 }
 
 res.pass = Object.values(res.gates).every((g) => g.pass);
+res.retry = Object.entries(res.gates).filter(([, g]) => g.retry).map(([k]) => k);
 fs.writeFileSync(out, JSON.stringify(res, null, 1));
-console.log(JSON.stringify({ pass: res.pass, ...Object.fromEntries(Object.entries(res.gates).map(([k, v]) => [k, v.pass])) }));
+console.log(JSON.stringify({ pass: res.pass, retry: res.retry, ...Object.fromEntries(Object.entries(res.gates).map(([k, v]) => [k, v.pass])) }));

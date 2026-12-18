@@ -8,7 +8,10 @@ pricing input, not money spent.
 import collections, datetime as dt, json, os, sys
 
 job = os.path.abspath(os.path.expanduser(sys.argv[1]))
-lines = [json.loads(l) for l in open(os.path.join(job, "ledger.jsonl")) if l.strip()]
+raw = [json.loads(l) for l in open(os.path.join(job, "ledger.jsonl")) if l.strip()]
+lines = [l for l in raw if l.get("event") != "start"]
+ended = {l["log"] for l in lines}
+lost = [l for l in raw if l.get("event") == "start" and l["log"] not in ended]
 by = collections.defaultdict(lambda: {"runs": 0, "minutes": 0.0, "tokens": 0, "usd": 0.0, "notional_usd": 0.0, "failed": 0})
 for l in lines:
     k = (l["stage"].split("-")[0], l["role"], l["model"])
@@ -21,7 +24,8 @@ print(f"{'stage':<8}{'role':<9}{'model':<24}{'runs':>5}{'agent-h':>9}{'tokens':>
 for (s, r, m), b in sorted(by.items()):
     print(f"{s:<8}{r:<9}{m:<24}{b['runs']:>5}{b['minutes'] / 60:>9.2f}{b['tokens']:>12,}{b['usd']:>7.2f}{b['notional_usd']:>10.2f}")
 print(f"{'total':<41}{tot['runs']:>5}{tot['minutes'] / 60:>9.2f}{tot['tokens']:>12,}{tot['usd']:>7.2f}{tot['notional_usd']:>10.2f}")
-print(f"wall-clock {wall:.2f} h · failed runs {tot['failed']} · tokens are partial: codex and agy report totals, claude reports usage")
+print(f"wall-clock {wall:.2f} h · failed runs {tot['failed']} · interrupted runs with no end line {len(lost)}")
+print("tokens: new input + output; cache reads are left out. notional = API price the claude CLI reports; usd = real spend")
 json.dump({"agent_hours": round(tot["minutes"] / 60, 2), "wall_hours": round(wall, 2), "tokens": tot["tokens"], "usd": tot["usd"],
-           "notional_usd": round(tot["notional_usd"], 2), "runs": tot["runs"], "failed": tot["failed"]},
+           "notional_usd": round(tot["notional_usd"], 2), "runs": tot["runs"], "failed": tot["failed"], "interrupted": len(lost)},
           open(os.path.join(job, "cost.json"), "w"), indent=1)
